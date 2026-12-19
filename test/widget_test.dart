@@ -116,7 +116,7 @@ class FakeChannelRepository extends ChannelRepository {
       statusDetail: "72'",
       broadcastNames: const ['ESPN Deportes', 'Premier Sports'],
       channelCount: 2,
-      matchedChannelCount: 1,
+      matchedChannelCount: 2,
       channels: [
         const EventChannelOption(
           channel: Channel(
@@ -128,10 +128,20 @@ class FakeChannelRepository extends ChannelRepository {
             language: 'Spanish',
           ),
           matchSource: 'linked',
+          canFavorite: true,
+          canReport: true,
         ),
-        EventChannelOption(
-          channel: allChannels[1],
-          matchSource: 'fallback',
+        const EventChannelOption(
+          channel: Channel(
+            id: -501,
+            name: 'El Clasico Match Stream 1080p',
+            streamUrl: 'https://example.com/clasico-live.m3u8',
+            language: 'Spanish',
+          ),
+          matchSource: 'event_stream',
+          quality: '1080p',
+          canFavorite: false,
+          canReport: false,
         ),
       ],
     ),
@@ -145,31 +155,51 @@ class FakeChannelRepository extends ChannelRepository {
       status: 'upcoming',
       statusDetail: '8:00 PM',
       broadcastNames: const ['TNT'],
-      channelCount: 1,
+      channelCount: 0,
       matchedChannelCount: 0,
-      channels: [
-        EventChannelOption(
-          channel: allChannels[1],
-          matchSource: 'fallback',
-        ),
-      ],
+      channels: const [],
     ),
   ];
 
   @override
+  Future<SportsFiltersInfo> getSportsFiltersInfo({int windowHours = 24}) async =>
+      SportsFiltersInfo(
+        sports: const ['Basketball', 'Soccer'],
+        leagues: const ['LaLiga', 'NBA'],
+        windowHours: windowHours,
+      );
+
+  @override
   Future<List<String>> getSportsFilters() async => ['Basketball', 'Soccer'];
+
+  int syncCalls = 0;
+
+  @override
+  Future<SportsSyncResult> syncSportsEvents({int windowHours = 24}) async {
+    syncCalls++;
+    return const SportsSyncResult(
+      synced: true,
+      liveCount: 1,
+      upcomingCount: 1,
+    );
+  }
 
   @override
   Future<PaginatedSportEvents> getSportEvents({
     int page = 1,
     int pageSize = 30,
     String? sport,
+    String? league,
     String? status,
     String? search,
+    int windowHours = 24,
   }) async {
     Iterable<SportEvent> filtered = sportsEvents;
     if (sport != null && sport.isNotEmpty) {
       filtered = filtered.where((e) => e.sport == sport);
+    }
+    if (league != null && league.isNotEmpty) {
+      filtered = filtered.where((e) => e.league == league);
     }
     if (status != null && status.isNotEmpty) {
       filtered = filtered.where((e) => e.status == status);
@@ -291,10 +321,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Live Sports'), findsOneWidget);
+    expect(find.text('Next 24h'), findsOneWidget);
     expect(find.text('Real Madrid'), findsOneWidget);
     expect(find.text('Barcelona'), findsOneWidget);
     expect(find.text('Los Angeles Lakers'), findsOneWidget);
-    expect(find.text('2 channels'), findsOneWidget);
+    expect(find.text('No stream yet'), findsOneWidget);
+    expect(find.text('2 live streams'), findsOneWidget);
+
+    // Filter by NBA and tap upcoming match: shows no channels before broadcast
+    await tester.tap(find.widgetWithText(ChoiceChip, 'NBA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Los Angeles Lakers'), findsOneWidget);
+    expect(find.text('Real Madrid'), findsNothing);
+
+    await tester.tap(find.text('Los Angeles Lakers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Broadcast has not started yet'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All Leagues'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Refresh sports events'));
+    await tester.pumpAndSettle();
+    expect(fakeRepo.syncCalls, 1);
 
     // Search for Real Madrid
     await tester.enterText(
@@ -310,16 +361,16 @@ void main() {
     expect(find.text('Barcelona'), findsOneWidget);
     expect(find.text('Los Angeles Lakers'), findsNothing);
 
-    // Tap the match to view selectable channels
+    // Tap the live match to view verified match streams
     await tester.tap(find.text('Barcelona'));
     await tester.pumpAndSettle();
 
     expect(find.text('Real Madrid vs Barcelona'), findsOneWidget);
     expect(find.text('LaLiga • Choose a channel to watch'), findsOneWidget);
     expect(find.text('ESPN Deportes HD'), findsOneWidget);
-    expect(find.text('Premier Sports HD'), findsOneWidget);
-    expect(find.text('Matched Broadcast'), findsOneWidget);
-    expect(find.text('Sports Channel'), findsOneWidget);
+    expect(find.text('El Clasico Match Stream 1080p'), findsOneWidget);
+    expect(find.text('Live Broadcaster'), findsOneWidget);
+    expect(find.text('Match Stream'), findsOneWidget);
   });
 
   test('PlayerReportViewModel removes reported offline channel from Home', () async {

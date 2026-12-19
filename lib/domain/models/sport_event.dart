@@ -1,21 +1,32 @@
 import 'channel.dart';
 
-/// Channel option tied to a sports match along with how it was matched.
+/// Stream/channel option tied strictly to a broadcasting live sports match.
 class EventChannelOption {
   const EventChannelOption({
     required this.channel,
     this.matchSource = 'linked',
+    this.quality = '',
+    this.canFavorite = true,
+    this.canReport = true,
   });
 
   final Channel channel;
   final String matchSource;
+  final String quality;
+  final bool canFavorite;
+  final bool canReport;
 
-  bool get isMatchedBroadcast => matchSource == 'linked';
+  bool get isEventStream => matchSource == 'event_stream';
+  bool get isMatchedBroadcast =>
+      matchSource == 'linked' || matchSource == 'event_stream';
 
   factory EventChannelOption.fromJson(Map<String, dynamic> json) {
     return EventChannelOption(
       channel: Channel.fromJson(json),
       matchSource: (json['match_source'] as String?) ?? 'linked',
+      quality: (json['quality'] as String?) ?? '',
+      canFavorite: (json['can_favorite'] as bool?) ?? true,
+      canReport: (json['can_report'] as bool?) ?? true,
     );
   }
 }
@@ -140,6 +151,72 @@ class PaginatedSportEvents {
       next: json['next'] as String?,
       previous: json['previous'] as String?,
       results: items,
+    );
+  }
+}
+
+/// Metadata and available sport/league facets returned by GET /api/sports/filters/.
+class SportsFiltersInfo {
+  const SportsFiltersInfo({
+    this.sports = const [],
+    this.leagues = const [],
+    this.windowHours = 24,
+    this.lastSyncedAt = '',
+    this.warning = '',
+    this.onlineSportsChannels = 0,
+  });
+
+  final List<String> sports;
+  final List<String> leagues;
+  final int windowHours;
+  final String lastSyncedAt;
+  final String warning;
+  final int onlineSportsChannels;
+
+  factory SportsFiltersInfo.fromJson(Map<String, dynamic> json) {
+    List<String> parseStrings(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .map((e) => e?.toString().trim() ?? '')
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+
+    return SportsFiltersInfo(
+      sports: parseStrings(json['sports']),
+      leagues: parseStrings(json['leagues']),
+      windowHours: (json['window_hours'] as num?)?.toInt() ?? 24,
+      lastSyncedAt: (json['last_synced_at'] as String?) ?? '',
+      warning: (json['warning'] as String?) ?? '',
+      onlineSportsChannels:
+          (json['online_sports_channels'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Result returned by POST /api/sports/sync/.
+class SportsSyncResult {
+  const SportsSyncResult({
+    required this.synced,
+    this.liveCount = 0,
+    this.upcomingCount = 0,
+    this.lastSyncedAt = '',
+    this.warning = '',
+  });
+
+  final bool synced;
+  final int liveCount;
+  final int upcomingCount;
+  final String lastSyncedAt;
+  final String warning;
+
+  factory SportsSyncResult.fromJson(Map<String, dynamic> json) {
+    return SportsSyncResult(
+      synced: (json['synced'] as bool?) ?? false,
+      liveCount: (json['live_count'] as num?)?.toInt() ?? 0,
+      upcomingCount: (json['upcoming_count'] as num?)?.toInt() ?? 0,
+      lastSyncedAt: (json['last_synced_at'] as String?) ?? '',
+      warning: (json['warning'] as String?) ?? '',
     );
   }
 }

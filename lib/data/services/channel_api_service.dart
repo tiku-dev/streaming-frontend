@@ -106,29 +106,44 @@ class ChannelApiService {
     }
   }
 
-  Future<List<String>> fetchSportsFilters() async {
+  Future<SportsFiltersInfo> fetchSportsFiltersInfo({
+    int windowHours = 24,
+  }) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>('/sports/filters/');
-      final raw = response.data?['sports'];
-      if (raw is List) {
-        return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
-      }
-      return const [];
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/sports/filters/',
+        queryParameters: {'window_hours': windowHours},
+      );
+      return SportsFiltersInfo.fromJson(response.data ?? const {});
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }
+  }
+
+  Future<List<String>> fetchSportsFilters() async {
+    final info = await fetchSportsFiltersInfo();
+    return info.sports;
   }
 
   Future<PaginatedSportEvents> fetchSportEvents({
     int page = 1,
     int pageSize = AppConfig.defaultPageSize,
     String? sport,
+    String? league,
     String? status,
     String? search,
+    int windowHours = 24,
   }) async {
-    final queryParams = <String, dynamic>{'page': page, 'page_size': pageSize};
+    final queryParams = <String, dynamic>{
+      'page': page,
+      'page_size': pageSize,
+      'window_hours': windowHours,
+    };
     if (sport != null && sport.isNotEmpty) {
       queryParams['sport'] = sport;
+    }
+    if (league != null && league.isNotEmpty) {
+      queryParams['league'] = league;
     }
     if (status != null && status.isNotEmpty) {
       queryParams['status'] = status;
@@ -143,6 +158,18 @@ class ChannelApiService {
         queryParameters: queryParams,
       );
       return PaginatedSportEvents.fromJson(response.data ?? const {});
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<SportsSyncResult> syncSportsEvents({int windowHours = 24}) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/sports/sync/',
+        queryParameters: {'window_hours': windowHours},
+      );
+      return SportsSyncResult.fromJson(response.data ?? const {});
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

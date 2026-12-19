@@ -77,17 +77,49 @@ class _SportsViewState extends ConsumerState<SportsView> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Live Sports',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        title: const Row(
+          children: [
+            Text(
+              'Live Sports',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            SizedBox(width: 8),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceElevated,
+                borderRadius: BorderRadius.all(Radius.circular(6)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                child: Text(
+                  'Next 24h',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Refresh sports events',
-            onPressed: () =>
-                ref.read(sportsViewModelProvider.notifier).refresh(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (state.isRefreshingSync)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: 'Refresh sports events',
+              onPressed: () =>
+                  ref.read(sportsViewModelProvider.notifier).refresh(),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
       body: Column(
@@ -124,7 +156,7 @@ class _SportsViewState extends ConsumerState<SportsView> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 ChoiceChip(
-                  label: const Text('Live & Upcoming'),
+                  label: const Text('Live & Next 24h'),
                   selected: state.selectedStatus == null,
                   onSelected: (_) => ref
                       .read(sportsViewModelProvider.notifier)
@@ -140,7 +172,7 @@ class _SportsViewState extends ConsumerState<SportsView> {
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Upcoming'),
+                  label: const Text('Upcoming (24h)'),
                   selected: state.selectedStatus == 'upcoming',
                   onSelected: (_) => ref
                       .read(sportsViewModelProvider.notifier)
@@ -162,7 +194,60 @@ class _SportsViewState extends ConsumerState<SportsView> {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
+          if (state.leagues.isNotEmpty) ...[
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  ChoiceChip(
+                    label: const Text('All Leagues'),
+                    selected: state.selectedLeague == null,
+                    onSelected: (_) => ref
+                        .read(sportsViewModelProvider.notifier)
+                        .selectLeague(null),
+                  ),
+                  for (final league in state.leagues) ...[
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(league),
+                      selected: state.selectedLeague == league,
+                      onSelected: (_) {
+                        final next =
+                            state.selectedLeague == league ? null : league;
+                        ref
+                            .read(sportsViewModelProvider.notifier)
+                            .selectLeague(next);
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          if (state.syncWarning != null && state.syncWarning!.isNotEmpty)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Colors.amber.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Text(
+                state.syncWarning!,
+                style: const TextStyle(
+                  color: Colors.amberAccent,
+                  fontSize: 12,
+                ),
+              ),
+            ),
           Expanded(child: _buildBody(state)),
         ],
       ),
@@ -191,9 +276,9 @@ class _SportsViewState extends ConsumerState<SportsView> {
               height: MediaQuery.of(context).size.height * 0.55,
               child: EmptyStateView(
                 icon: Icons.sports_soccer_rounded,
-                title: 'No live or upcoming matches found',
+                title: 'No live or next-24h matches found',
                 subtitle:
-                    'Try clearing filters or run sync_sports_events on the backend.',
+                    'Tap refresh to pull live and 24-hour fixtures or clear active filters.',
                 actionLabel: 'Refresh',
                 onAction: () {
                   _searchController.clear();
@@ -352,20 +437,52 @@ class _SportEventCard extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.live_tv_rounded,
-                        size: 15,
-                        color: AppTheme.accent,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${event.channelCount} ${event.channelCount == 1 ? 'channel' : 'channels'}',
-                        style: const TextStyle(
-                          color: AppTheme.accent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                      if (!isLive) ...[
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 15,
+                          color: AppTheme.textSecondary,
                         ),
-                      ),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'No stream yet',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ] else if (event.channelCount > 0) ...[
+                        const Icon(
+                          Icons.live_tv_rounded,
+                          size: 15,
+                          color: AppTheme.accent,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${event.channelCount} live ${event.channelCount == 1 ? 'stream' : 'streams'}',
+                          style: const TextStyle(
+                            color: AppTheme.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ] else ...[
+                        const Icon(
+                          Icons.tv_off_rounded,
+                          size: 15,
+                          color: AppTheme.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'No live stream',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
@@ -525,144 +642,174 @@ class _EventChannelsSheetState extends ConsumerState<_EventChannelsSheet> {
             ),
             const Divider(height: 1),
             Expanded(
-              child: FutureBuilder<SportEvent>(
-                future: _detailFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return ErrorStateView(
-                      message: snapshot.error.toString(),
-                      onRetry: () {
-                        setState(() {
-                          _detailFuture = ref
-                              .read(channelRepositoryProvider)
-                              .getSportEventDetail(widget.event.id);
-                        });
-                      },
-                    );
-                  }
-                  final channels = snapshot.data?.channels ?? const [];
-                  if (channels.isEmpty) {
-                    return const EmptyStateView(
-                      icon: Icons.tv_off_rounded,
-                      title: 'No online channels available',
+              child: !widget.event.isLive
+                  ? const EmptyStateView(
+                      icon: Icons.schedule_rounded,
+                      title: 'Broadcast has not started yet',
                       subtitle:
-                          'Sync sports channels on the backend to enable playback.',
-                    );
-                  }
+                          'Streaming channels only appear once this match goes live.',
+                    )
+                  : FutureBuilder<SportEvent>(
+                      future: _detailFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                              child: CircularProgressIndicator());
+                        }
+                        if (snapshot.hasError) {
+                          return ErrorStateView(
+                            message: snapshot.error.toString(),
+                            onRetry: () {
+                              setState(() {
+                                _detailFuture = ref
+                                    .read(channelRepositoryProvider)
+                                    .getSportEventDetail(widget.event.id);
+                              });
+                            },
+                          );
+                        }
+                        final detail = snapshot.data;
+                        if (detail != null && !detail.isLive) {
+                          return const EmptyStateView(
+                            icon: Icons.schedule_rounded,
+                            title: 'Broadcast has not started yet',
+                            subtitle:
+                                'Streaming channels only appear once this match goes live.',
+                          );
+                        }
+                        final channels = detail?.channels ?? const [];
+                        if (channels.isEmpty) {
+                          return const EmptyStateView(
+                            icon: Icons.tv_off_rounded,
+                            title: 'No verified live streams available',
+                            subtitle:
+                                'Unrelated fallback channels are hidden. Configure an external stream feed or attach matching broadcaster channels.',
+                          );
+                        }
 
-                  return ListView.separated(
-                    controller: scrollController,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: channels.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final option = channels[index];
-                      final ch = option.channel;
-                      final isFav = favoriteIds.contains(ch.id);
+                        return ListView.separated(
+                          controller: scrollController,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: channels.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final option = channels[index];
+                            final ch = option.channel;
+                            final isFav = option.canFavorite &&
+                                favoriteIds.contains(ch.id);
 
-                      return Card(
-                        child: ListTile(
-                          onTap: () => widget.onSelectChannel(ch, channels),
-                          leading: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppTheme.surfaceElevated,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppTheme.border),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: ch.logoUrl.isEmpty
-                                ? const Icon(
-                                    Icons.live_tv_rounded,
-                                    color: AppTheme.textSecondary,
-                                  )
-                                : CachedNetworkImage(
-                                    imageUrl: ch.logoUrl,
-                                    fit: BoxFit.contain,
-                                    errorWidget: (_, _, _) => const Icon(
-                                      Icons.live_tv_rounded,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                          ),
-                          title: Text(
-                            ch.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Wrap(
-                              spacing: 6,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
+                            return Card(
+                              child: ListTile(
+                                onTap: () =>
+                                    widget.onSelectChannel(ch, channels),
+                                leading: Container(
+                                  width: 44,
+                                  height: 44,
                                   decoration: BoxDecoration(
-                                    color: option.isMatchedBroadcast
-                                        ? Colors.green.withValues(alpha: 0.18)
-                                        : AppTheme.surfaceElevated,
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: AppTheme.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: AppTheme.border),
                                   ),
-                                  child: Text(
-                                    option.isMatchedBroadcast
-                                        ? 'Matched Broadcast'
-                                        : 'Sports Channel',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: option.isMatchedBroadcast
-                                          ? Colors.greenAccent
-                                          : AppTheme.textSecondary,
-                                    ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: ch.logoUrl.isEmpty
+                                      ? const Icon(
+                                          Icons.live_tv_rounded,
+                                          color: AppTheme.textSecondary,
+                                        )
+                                      : CachedNetworkImage(
+                                          imageUrl: ch.logoUrl,
+                                          fit: BoxFit.contain,
+                                          errorWidget: (_, _, _) => const Icon(
+                                            Icons.live_tv_rounded,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                ),
+                                title: Text(
+                                  ch.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600),
+                                ),
+                                subtitle: Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Wrap(
+                                    spacing: 6,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.green
+                                              .withValues(alpha: 0.18),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          option.isEventStream
+                                              ? 'Match Stream'
+                                              : 'Live Broadcaster',
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.greenAccent,
+                                          ),
+                                        ),
+                                      ),
+                                      if (option.quality.isNotEmpty)
+                                        Text(
+                                          option.quality,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                      if (ch.country.isNotEmpty)
+                                        Text(
+                                          ch.country,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
-                                if (ch.country.isNotEmpty)
-                                  Text(
-                                    ch.country,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppTheme.textSecondary,
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (option.canFavorite)
+                                      IconButton(
+                                        onPressed: () => ref
+                                            .read(favoritesViewModelProvider
+                                                .notifier)
+                                            .toggleFavorite(ch),
+                                        icon: Icon(
+                                          isFav
+                                              ? Icons.favorite_rounded
+                                              : Icons.favorite_border_rounded,
+                                          color: isFav
+                                              ? AppTheme.accent
+                                              : AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    const Icon(
+                                      Icons.play_circle_filled_rounded,
+                                      color: AppTheme.accent,
                                     ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                onPressed: () => ref
-                                    .read(favoritesViewModelProvider.notifier)
-                                    .toggleFavorite(ch),
-                                icon: Icon(
-                                  isFav
-                                      ? Icons.favorite_rounded
-                                      : Icons.favorite_border_rounded,
-                                  color: isFav
-                                      ? AppTheme.accent
-                                      : AppTheme.textSecondary,
+                                  ],
                                 ),
                               ),
-                              const Icon(
-                                Icons.play_circle_filled_rounded,
-                                color: AppTheme.accent,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         );

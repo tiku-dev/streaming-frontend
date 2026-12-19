@@ -270,13 +270,11 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          option.isMatchedBroadcast
-                              ? 'Matched Broadcast'
-                              : 'Sports Channel',
-                          style: TextStyle(
-                            color: option.isMatchedBroadcast
-                                ? const Color(0xFF4ADE80)
-                                : AppTheme.textSecondary,
+                          option.isEventStream
+                              ? 'Match Stream'
+                              : 'Live Broadcaster',
+                          style: const TextStyle(
+                            color: Color(0xFF4ADE80),
                             fontSize: 12,
                           ),
                         ),
@@ -449,12 +447,24 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
     super.dispose();
   }
 
+  EventChannelOption? get _activeOption {
+    for (final opt in widget.alternateChannels) {
+      if (opt.channel.id == _activeChannel.id) {
+        return opt;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final activeOpt = _activeOption;
+    final canFavorite = activeOpt?.canFavorite ?? true;
+    final canReport = activeOpt?.canReport ?? true;
     final favorites = ref.watch(favoritesViewModelProvider);
-    final isFavorite = favorites.any((c) => c.id == _activeChannel.id);
+    final isFavorite = canFavorite && favorites.any((c) => c.id == _activeChannel.id);
     final reportState = ref.watch(playerReportViewModelProvider);
-    final hasReported = reportState.hasReported(_activeChannel.id);
+    final hasReported = canReport && reportState.hasReported(_activeChannel.id);
 
     final videoViewport = _VideoViewport(
       channelName: _activeChannel.name,
@@ -465,6 +475,7 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
       isFullscreen: _isFullscreen,
       showControls: _showControls,
       errorMessage: _errorMessage,
+      canReport: canReport,
       hasReported: hasReported,
       isSubmittingReport: reportState.isSubmitting,
       onToggleControls: _toggleControlsVisibility,
@@ -519,6 +530,8 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
                               eventTitle: widget.eventTitle,
                               alternateChannelsCount:
                                   widget.alternateChannels.length,
+                              canFavorite: canFavorite,
+                              canReport: canReport,
                               isFavorite: isFavorite,
                               hasReported: hasReported,
                               isSubmittingReport: reportState.isSubmitting,
@@ -554,6 +567,7 @@ class _VideoViewport extends StatelessWidget {
     required this.isFullscreen,
     required this.showControls,
     required this.errorMessage,
+    this.canReport = true,
     required this.hasReported,
     required this.isSubmittingReport,
     required this.onToggleControls,
@@ -574,6 +588,7 @@ class _VideoViewport extends StatelessWidget {
   final bool isFullscreen;
   final bool showControls;
   final String? errorMessage;
+  final bool canReport;
   final bool hasReported;
   final bool isSubmittingReport;
   final VoidCallback onToggleControls;
@@ -601,6 +616,7 @@ class _VideoViewport extends StatelessWidget {
           ),
           if (errorMessage != null)
             _StreamErrorOverlay(
+              canReport: canReport,
               hasReported: hasReported,
               isSubmittingReport: isSubmittingReport,
               onRetry: onRetry,
@@ -675,16 +691,18 @@ class _VideoViewport extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Report Broken Stream',
-                              onPressed: isSubmittingReport ? null : onReport,
-                              icon: Icon(
-                                Icons.flag_outlined,
-                                color: hasReported
-                                    ? AppTheme.textSecondary
-                                    : Colors.white,
+                            if (canReport)
+                              IconButton(
+                                tooltip: 'Report Broken Stream',
+                                onPressed:
+                                    isSubmittingReport ? null : onReport,
+                                icon: Icon(
+                                  Icons.flag_outlined,
+                                  color: hasReported
+                                      ? AppTheme.textSecondary
+                                      : Colors.white,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
@@ -772,6 +790,7 @@ class _VideoViewport extends StatelessWidget {
 
 class _StreamErrorOverlay extends StatelessWidget {
   const _StreamErrorOverlay({
+    this.canReport = true,
     required this.hasReported,
     required this.isSubmittingReport,
     required this.onRetry,
@@ -779,6 +798,7 @@ class _StreamErrorOverlay extends StatelessWidget {
     required this.onBack,
   });
 
+  final bool canReport;
   final bool hasReported;
   final bool isSubmittingReport;
   final VoidCallback onRetry;
@@ -830,12 +850,13 @@ class _StreamErrorOverlay extends StatelessWidget {
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: const Text('Retry'),
                     ),
-                    OutlinedButton.icon(
-                      onPressed:
-                          (hasReported || isSubmittingReport) ? null : onReport,
-                      icon: const Icon(Icons.flag_outlined, size: 18),
-                      label: Text(hasReported ? 'Reported' : 'Report Broken'),
-                    ),
+                    if (canReport)
+                      OutlinedButton.icon(
+                        onPressed:
+                            (hasReported || isSubmittingReport) ? null : onReport,
+                        icon: const Icon(Icons.flag_outlined, size: 18),
+                        label: Text(hasReported ? 'Reported' : 'Report Broken'),
+                      ),
                   ],
                 ),
               ],
@@ -852,6 +873,8 @@ class _ChannelInfoSection extends StatelessWidget {
     required this.channel,
     this.eventTitle,
     this.alternateChannelsCount = 0,
+    this.canFavorite = true,
+    this.canReport = true,
     required this.isFavorite,
     required this.hasReported,
     required this.isSubmittingReport,
@@ -864,6 +887,8 @@ class _ChannelInfoSection extends StatelessWidget {
   final Channel channel;
   final String? eventTitle;
   final int alternateChannelsCount;
+  final bool canFavorite;
+  final bool canReport;
   final bool isFavorite;
   final bool hasReported;
   final bool isSubmittingReport;
@@ -962,28 +987,33 @@ class _ChannelInfoSection extends StatelessWidget {
                 icon: const Icon(Icons.swap_horiz_rounded),
                 label: Text('Switch Channel ($alternateChannelsCount)'),
               ),
-            FilledButton.tonalIcon(
-              onPressed: onToggleFavorite,
-              icon: Icon(
-                isFavorite
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                color: isFavorite ? AppTheme.accent : null,
+            if (canFavorite)
+              FilledButton.tonalIcon(
+                onPressed: onToggleFavorite,
+                icon: Icon(
+                  isFavorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: isFavorite ? AppTheme.accent : null,
+                ),
+                label: Text(isFavorite ? 'Saved in Favorites' : 'Add Favorite'),
               ),
-              label: Text(isFavorite ? 'Saved in Favorites' : 'Add Favorite'),
-            ),
             OutlinedButton.icon(
               onPressed: onRetryStream,
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Reload Stream'),
             ),
-            OutlinedButton.icon(
-              onPressed: (hasReported || isSubmittingReport) ? null : onReportBroken,
-              icon: const Icon(Icons.flag_outlined),
-              label: Text(
-                hasReported ? 'Broken Stream Reported' : 'Report Broken Stream',
+            if (canReport)
+              OutlinedButton.icon(
+                onPressed:
+                    (hasReported || isSubmittingReport) ? null : onReportBroken,
+                icon: const Icon(Icons.flag_outlined),
+                label: Text(
+                  hasReported
+                      ? 'Broken Stream Reported'
+                      : 'Report Broken Stream',
+                ),
               ),
-            ),
           ],
         ),
       ],

@@ -50,23 +50,33 @@ class ChannelRepository {
     );
   }
 
+  Future<SportsFiltersInfo> getSportsFiltersInfo({int windowHours = 24}) =>
+      _apiService.fetchSportsFiltersInfo(windowHours: windowHours);
+
   Future<List<String>> getSportsFilters() => _apiService.fetchSportsFilters();
 
   Future<PaginatedSportEvents> getSportEvents({
     int page = 1,
     int pageSize = AppConfig.defaultPageSize,
     String? sport,
+    String? league,
     String? status,
     String? search,
+    int windowHours = 24,
   }) {
     return _apiService.fetchSportEvents(
       page: page,
       pageSize: pageSize,
       sport: sport,
+      league: league,
       status: status,
       search: search,
+      windowHours: windowHours,
     );
   }
+
+  Future<SportsSyncResult> syncSportsEvents({int windowHours = 24}) =>
+      _apiService.syncSportsEvents(windowHours: windowHours);
 
   Future<SportEvent> getSportEventDetail(int eventId) =>
       _apiService.fetchSportEventDetail(eventId);

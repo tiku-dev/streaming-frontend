@@ -112,21 +112,26 @@ void main() {
                 'last_checked': null,
                 'report_count': 0,
                 'match_source': 'linked',
+                'can_favorite': true,
+                'can_report': true,
               },
               {
-                'id': 2,
-                'name': 'Premier Sports HD',
+                'id': -501,
+                'name': 'La Liga Match Stream 1080p',
                 'tvg_id': '',
-                'stream_url': 'https://example.com/premier.m3u8',
+                'stream_url': 'https://example.com/match-stream.m3u8',
                 'logo_url': '',
-                'category': {'id': 2, 'name': 'Sports', 'slug': 'sports'},
-                'country': 'GB',
-                'language': 'English',
+                'category': {'id': 0, 'name': 'LaLiga', 'slug': 'live-match'},
+                'country': '',
+                'language': 'Spanish',
+                'quality': '1080p',
                 'http_headers': <String, String>{},
                 'is_online': true,
                 'last_checked': null,
                 'report_count': 0,
-                'match_source': 'fallback',
+                'match_source': 'event_stream',
+                'can_favorite': false,
+                'can_report': false,
               },
             ],
           },
@@ -148,7 +153,34 @@ void main() {
       expect(event.channels, hasLength(2));
       expect(event.channels.first.channel.name, 'ESPN Deportes HD');
       expect(event.channels.first.isMatchedBroadcast, isTrue);
-      expect(event.channels.last.isMatchedBroadcast, isFalse);
+      expect(event.channels.first.canFavorite, isTrue);
+      expect(event.channels.last.isEventStream, isTrue);
+      expect(event.channels.last.canFavorite, isFalse);
+      expect(event.channels.last.canReport, isFalse);
+      expect(event.channels.last.quality, '1080p');
+
+      final filters = SportsFiltersInfo.fromJson({
+        'sports': ['Basketball', 'Soccer'],
+        'leagues': ['LaLiga', 'NBA'],
+        'window_hours': 24,
+        'last_synced_at': '2026-12-19T05:00:00Z',
+        'warning': '',
+        'online_sports_channels': 12,
+      });
+      expect(filters.leagues, ['LaLiga', 'NBA']);
+      expect(filters.windowHours, 24);
+      expect(filters.onlineSportsChannels, 12);
+
+      final syncRes = SportsSyncResult.fromJson({
+        'synced': true,
+        'live_count': 3,
+        'upcoming_count': 8,
+        'last_synced_at': '2026-12-19T05:05:00Z',
+        'warning': '',
+      });
+      expect(syncRes.synced, isTrue);
+      expect(syncRes.liveCount, 3);
+      expect(syncRes.upcomingCount, 8);
     });
   });
 
