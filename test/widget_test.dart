@@ -7,10 +7,13 @@ import 'package:frontend/data/services/channel_api_service.dart';
 import 'package:frontend/domain/models/category.dart';
 import 'package:frontend/domain/models/channel.dart';
 import 'package:frontend/domain/models/paginated_channels.dart';
+import 'package:frontend/domain/models/sport_event.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/providers/core_providers.dart';
 import 'package:frontend/ui/features/home/view_models/home_view_model.dart';
 import 'package:frontend/ui/features/player/view_models/player_view_model.dart';
+import 'package:frontend/ui/features/search/views/search_view.dart';
+import 'package:frontend/ui/features/sports/views/sports_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeChannelRepository extends ChannelRepository {
@@ -98,6 +101,97 @@ class FakeChannelRepository extends ChannelRepository {
       message: 'Channel flagged offline for verification.',
     );
   }
+
+  late final List<SportEvent> sportsEvents = [
+    SportEvent(
+      id: 101,
+      title: 'Real Madrid vs Barcelona',
+      sport: 'Soccer',
+      league: 'LaLiga',
+      homeTeam: 'Real Madrid',
+      awayTeam: 'Barcelona',
+      homeScore: '2',
+      awayScore: '1',
+      status: 'live',
+      statusDetail: "72'",
+      broadcastNames: const ['ESPN Deportes', 'Premier Sports'],
+      channelCount: 2,
+      matchedChannelCount: 1,
+      channels: [
+        const EventChannelOption(
+          channel: Channel(
+            id: 3,
+            name: 'ESPN Deportes HD',
+            streamUrl: 'https://example.com/espn-deportes.m3u8',
+            category: ChannelCategory(id: 2, name: 'Sports', slug: 'sports'),
+            country: 'US',
+            language: 'Spanish',
+          ),
+          matchSource: 'linked',
+        ),
+        EventChannelOption(
+          channel: allChannels[1],
+          matchSource: 'fallback',
+        ),
+      ],
+    ),
+    SportEvent(
+      id: 102,
+      title: 'Los Angeles Lakers vs Boston Celtics',
+      sport: 'Basketball',
+      league: 'NBA',
+      homeTeam: 'Los Angeles Lakers',
+      awayTeam: 'Boston Celtics',
+      status: 'upcoming',
+      statusDetail: '8:00 PM',
+      broadcastNames: const ['TNT'],
+      channelCount: 1,
+      matchedChannelCount: 0,
+      channels: [
+        EventChannelOption(
+          channel: allChannels[1],
+          matchSource: 'fallback',
+        ),
+      ],
+    ),
+  ];
+
+  @override
+  Future<List<String>> getSportsFilters() async => ['Basketball', 'Soccer'];
+
+  @override
+  Future<PaginatedSportEvents> getSportEvents({
+    int page = 1,
+    int pageSize = 30,
+    String? sport,
+    String? status,
+    String? search,
+  }) async {
+    Iterable<SportEvent> filtered = sportsEvents;
+    if (sport != null && sport.isNotEmpty) {
+      filtered = filtered.where((e) => e.sport == sport);
+    }
+    if (status != null && status.isNotEmpty) {
+      filtered = filtered.where((e) => e.status == status);
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      final q = search.trim().toLowerCase();
+      filtered = filtered.where(
+        (e) =>
+            e.title.toLowerCase().contains(q) ||
+            e.homeTeam.toLowerCase().contains(q) ||
+            e.awayTeam.toLowerCase().contains(q) ||
+            e.league.toLowerCase().contains(q),
+      );
+    }
+    final list = filtered.toList();
+    return PaginatedSportEvents(count: list.length, results: list);
+  }
+
+  @override
+  Future<SportEvent> getSportEventDetail(int eventId) async {
+    return sportsEvents.firstWhere((e) => e.id == eventId);
+  }
 }
 
 void main() {
@@ -147,14 +241,85 @@ void main() {
     expect(find.text('No favorite channels yet'), findsOneWidget);
 
     // Switch to Search tab and test debounced search
-    await tester.tap(find.text('Search'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Search'),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Global');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(SearchView),
+        matching: find.byType(TextField),
+      ),
+      'Global',
+    );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
     expect(find.text('Global News Live'), findsOneWidget);
     expect(find.text('Premier Sports HD'), findsNothing);
+  });
+
+  testWidgets('Sports tab lists live matches and opens multi-channel picker', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final fakeRepo = FakeChannelRepository();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          channelRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+        child: const LiveTvApp(),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    // Navigate to Sports tab
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Sports'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Live Sports'), findsOneWidget);
+    expect(find.text('Real Madrid'), findsOneWidget);
+    expect(find.text('Barcelona'), findsOneWidget);
+    expect(find.text('Los Angeles Lakers'), findsOneWidget);
+    expect(find.text('2 channels'), findsOneWidget);
+
+    // Search for Real Madrid
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(SportsView),
+        matching: find.byType(TextField),
+      ),
+      'Real Madrid',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Barcelona'), findsOneWidget);
+    expect(find.text('Los Angeles Lakers'), findsNothing);
+
+    // Tap the match to view selectable channels
+    await tester.tap(find.text('Barcelona'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Real Madrid vs Barcelona'), findsOneWidget);
+    expect(find.text('LaLiga • Choose a channel to watch'), findsOneWidget);
+    expect(find.text('ESPN Deportes HD'), findsOneWidget);
+    expect(find.text('Premier Sports HD'), findsOneWidget);
+    expect(find.text('Matched Broadcast'), findsOneWidget);
+    expect(find.text('Sports Channel'), findsOneWidget);
   });
 
   test('PlayerReportViewModel removes reported offline channel from Home', () async {

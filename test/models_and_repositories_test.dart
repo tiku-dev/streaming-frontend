@@ -6,6 +6,7 @@ import 'package:frontend/data/services/local_storage_service.dart';
 import 'package:frontend/domain/models/category.dart';
 import 'package:frontend/domain/models/channel.dart';
 import 'package:frontend/domain/models/paginated_channels.dart';
+import 'package:frontend/domain/models/sport_event.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -71,6 +72,83 @@ void main() {
         ApiClient.normalizeBaseUrl('https://tv.example.com/api/'),
         'https://tv.example.com/api',
       );
+    });
+
+    test('parses SportEvent, EventChannelOption, and PaginatedSportEvents', () {
+      final json = {
+        'count': 1,
+        'next': null,
+        'previous': null,
+        'results': [
+          {
+            'id': 42,
+            'title': 'Real Madrid vs Barcelona',
+            'sport': 'Soccer',
+            'league': 'LaLiga',
+            'home_team': 'Real Madrid',
+            'away_team': 'Barcelona',
+            'home_logo': 'https://example.com/rm.png',
+            'away_logo': 'https://example.com/fcb.png',
+            'home_score': '2',
+            'away_score': '1',
+            'status': 'live',
+            'status_detail': "72'",
+            'start_time': '2026-12-19T20:00:00Z',
+            'broadcast_names': ['ESPN Deportes', 'Premier Sports'],
+            'channel_count': 2,
+            'matched_channel_count': 1,
+            'channels': [
+              {
+                'id': 3,
+                'name': 'ESPN Deportes HD',
+                'tvg_id': 'ESPNDeportes.us',
+                'stream_url': 'https://example.com/espn.m3u8',
+                'logo_url': '',
+                'category': {'id': 2, 'name': 'Sports', 'slug': 'sports'},
+                'country': 'US',
+                'language': 'Spanish',
+                'http_headers': <String, String>{},
+                'is_online': true,
+                'last_checked': null,
+                'report_count': 0,
+                'match_source': 'linked',
+              },
+              {
+                'id': 2,
+                'name': 'Premier Sports HD',
+                'tvg_id': '',
+                'stream_url': 'https://example.com/premier.m3u8',
+                'logo_url': '',
+                'category': {'id': 2, 'name': 'Sports', 'slug': 'sports'},
+                'country': 'GB',
+                'language': 'English',
+                'http_headers': <String, String>{},
+                'is_online': true,
+                'last_checked': null,
+                'report_count': 0,
+                'match_source': 'fallback',
+              },
+            ],
+          },
+        ],
+      };
+
+      final paginated = PaginatedSportEvents.fromJson(json);
+      expect(paginated.count, 1);
+      expect(paginated.hasMore, isFalse);
+      expect(paginated.results, hasLength(1));
+
+      final event = paginated.results.first;
+      expect(event.id, 42);
+      expect(event.title, 'Real Madrid vs Barcelona');
+      expect(event.isLive, isTrue);
+      expect(event.broadcastNames, ['ESPN Deportes', 'Premier Sports']);
+      expect(event.channelCount, 2);
+      expect(event.matchedChannelCount, 1);
+      expect(event.channels, hasLength(2));
+      expect(event.channels.first.channel.name, 'ESPN Deportes HD');
+      expect(event.channels.first.isMatchedBroadcast, isTrue);
+      expect(event.channels.last.isMatchedBroadcast, isFalse);
     });
   });
 

@@ -10,20 +10,29 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../domain/models/channel.dart';
+import '../../../../domain/models/sport_event.dart';
 import '../../favorites/view_models/favorites_view_model.dart';
 import '../view_models/player_view_model.dart';
 
 /// Full-featured live HLS video player with wake-lock, fullscreen, and reporting.
 class PlayerView extends ConsumerStatefulWidget {
-  const PlayerView({super.key, required this.channel});
+  const PlayerView({
+    super.key,
+    required this.channel,
+    this.eventTitle,
+    this.alternateChannels = const [],
+  });
 
   final Channel channel;
+  final String? eventTitle;
+  final List<EventChannelOption> alternateChannels;
 
   @override
   ConsumerState<PlayerView> createState() => _PlayerViewState();
 }
 
 class _PlayerViewState extends ConsumerState<PlayerView> {
+  late Channel _activeChannel;
   late final Player _player = Player();
   late final VideoController _controller = VideoController(_player);
 
@@ -41,6 +50,7 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
   @override
   void initState() {
     super.initState();
+    _activeChannel = widget.channel;
     _enableWakelock();
     _listenToPlayerStreams();
     _openStream();
@@ -120,13 +130,13 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
       _showControls = true;
     });
 
-    final headers = widget.channel.httpHeaders.isNotEmpty
-        ? widget.channel.httpHeaders
+    final headers = _activeChannel.httpHeaders.isNotEmpty
+        ? _activeChannel.httpHeaders
         : null;
 
     try {
       await _player.open(
-        Media(widget.channel.streamUrl, httpHeaders: headers),
+        Media(_activeChannel.streamUrl, httpHeaders: headers),
         play: true,
       );
       _scheduleControlsAutoHide();
@@ -189,9 +199,116 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
     _scheduleControlsAutoHide();
   }
 
+  Future<void> _switchChannel(Channel nextChannel) async {
+    if (nextChannel.id == _activeChannel.id) return;
+    setState(() {
+      _activeChannel = nextChannel;
+    });
+    await _openStream();
+  }
+
+  Future<void> _openSwitchChannelSheet() async {
+    if (widget.alternateChannels.length <= 1) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.eventTitle != null && widget.eventTitle!.isNotEmpty)
+                  Text(
+                    widget.eventTitle!,
+                    style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          color: AppTheme.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  'Switch Broadcast Channel (${widget.alternateChannels.length})',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: widget.alternateChannels.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final option = widget.alternateChannels[index];
+                      final ch = option.channel;
+                      final isSelected = ch.id == _activeChannel.id;
+                      return ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: isSelected
+                                ? AppTheme.accent
+                                : AppTheme.border,
+                          ),
+                        ),
+                        tileColor: AppTheme.surfaceElevated,
+                        leading: Icon(
+                          isSelected
+                              ? Icons.play_circle_filled_rounded
+                              : Icons.live_tv_rounded,
+                          color: isSelected
+                              ? AppTheme.accent
+                              : AppTheme.textSecondary,
+                        ),
+                        title: Text(
+                          ch.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          option.isMatchedBroadcast
+                              ? 'Matched Broadcast'
+                              : 'Sports Channel',
+                          style: TextStyle(
+                            color: option.isMatchedBroadcast
+                                ? const Color(0xFF4ADE80)
+                                : AppTheme.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                        trailing: isSelected
+                            ? const Text(
+                                'Watching',
+                                style: TextStyle(
+                                  color: AppTheme.accent,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              )
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _switchChannel(ch);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _openReportSheet() async {
     final reportState = ref.read(playerReportViewModelProvider);
-    if (reportState.hasReported(widget.channel.id)) {
+    if (reportState.hasReported(_activeChannel.id)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('You already reported this stream in this session.'),
@@ -228,7 +345,7 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Let the server know if "${widget.channel.name}" is dead or unplayable.',
+                    'Let the server know if "${_activeChannel.name}" is dead or unplayable.',
                     style: const TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 13,
@@ -303,7 +420,7 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
       final result = await ref
           .read(playerReportViewModelProvider.notifier)
           .submitReport(
-            channelId: widget.channel.id,
+            channelId: _activeChannel.id,
             reason: selectedReason,
             details: details,
           );
@@ -335,12 +452,12 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
   @override
   Widget build(BuildContext context) {
     final favorites = ref.watch(favoritesViewModelProvider);
-    final isFavorite = favorites.any((c) => c.id == widget.channel.id);
+    final isFavorite = favorites.any((c) => c.id == _activeChannel.id);
     final reportState = ref.watch(playerReportViewModelProvider);
-    final hasReported = reportState.hasReported(widget.channel.id);
+    final hasReported = reportState.hasReported(_activeChannel.id);
 
     final videoViewport = _VideoViewport(
-      channelName: widget.channel.name,
+      channelName: _activeChannel.name,
       controller: _controller,
       isPlaying: _isPlaying,
       isBuffering: _isBuffering,
@@ -398,15 +515,22 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
                           padding: const EdgeInsets.all(20),
                           children: [
                             _ChannelInfoSection(
-                              channel: widget.channel,
+                              channel: _activeChannel,
+                              eventTitle: widget.eventTitle,
+                              alternateChannelsCount:
+                                  widget.alternateChannels.length,
                               isFavorite: isFavorite,
                               hasReported: hasReported,
                               isSubmittingReport: reportState.isSubmitting,
                               onToggleFavorite: () => ref
                                   .read(favoritesViewModelProvider.notifier)
-                                  .toggleFavorite(widget.channel),
+                                  .toggleFavorite(_activeChannel),
                               onReportBroken: _openReportSheet,
                               onRetryStream: _openStream,
+                              onSwitchChannel:
+                                  widget.alternateChannels.length > 1
+                                      ? _openSwitchChannelSheet
+                                      : null,
                             ),
                           ],
                         ),
@@ -726,27 +850,55 @@ class _StreamErrorOverlay extends StatelessWidget {
 class _ChannelInfoSection extends StatelessWidget {
   const _ChannelInfoSection({
     required this.channel,
+    this.eventTitle,
+    this.alternateChannelsCount = 0,
     required this.isFavorite,
     required this.hasReported,
     required this.isSubmittingReport,
     required this.onToggleFavorite,
     required this.onReportBroken,
     required this.onRetryStream,
+    this.onSwitchChannel,
   });
 
   final Channel channel;
+  final String? eventTitle;
+  final int alternateChannelsCount;
   final bool isFavorite;
   final bool hasReported;
   final bool isSubmittingReport;
   final VoidCallback onToggleFavorite;
   final VoidCallback onReportBroken;
   final VoidCallback onRetryStream;
+  final VoidCallback? onSwitchChannel;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (eventTitle != null && eventTitle!.isNotEmpty) ...[
+          Row(
+            children: [
+              const Icon(
+                Icons.sports_soccer_rounded,
+                size: 16,
+                color: AppTheme.accent,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  eventTitle!,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: AppTheme.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
         Row(
           children: [
             Container(
@@ -804,6 +956,12 @@ class _ChannelInfoSection extends StatelessWidget {
           spacing: 12,
           runSpacing: 12,
           children: [
+            if (onSwitchChannel != null)
+              FilledButton.icon(
+                onPressed: onSwitchChannel,
+                icon: const Icon(Icons.swap_horiz_rounded),
+                label: Text('Switch Channel ($alternateChannelsCount)'),
+              ),
             FilledButton.tonalIcon(
               onPressed: onToggleFavorite,
               icon: Icon(

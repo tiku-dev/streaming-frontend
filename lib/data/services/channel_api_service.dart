@@ -5,6 +5,7 @@ import '../../core/network/api_client.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/channel.dart';
 import '../../domain/models/paginated_channels.dart';
+import '../../domain/models/sport_event.dart';
 
 /// Stateless HTTP service communicating with the Django REST Framework backend.
 class ChannelApiService {
@@ -100,6 +101,59 @@ class ChannelApiService {
         data: {'reason': reason, 'details': details},
       );
       return ReportStreamResult.fromJson(response.data ?? const {});
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<List<String>> fetchSportsFilters() async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>('/sports/filters/');
+      final raw = response.data?['sports'];
+      if (raw is List) {
+        return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+      }
+      return const [];
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<PaginatedSportEvents> fetchSportEvents({
+    int page = 1,
+    int pageSize = AppConfig.defaultPageSize,
+    String? sport,
+    String? status,
+    String? search,
+  }) async {
+    final queryParams = <String, dynamic>{'page': page, 'page_size': pageSize};
+    if (sport != null && sport.isNotEmpty) {
+      queryParams['sport'] = sport;
+    }
+    if (status != null && status.isNotEmpty) {
+      queryParams['status'] = status;
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      queryParams['search'] = search.trim();
+    }
+
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/sports/',
+        queryParameters: queryParams,
+      );
+      return PaginatedSportEvents.fromJson(response.data ?? const {});
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<SportEvent> fetchSportEventDetail(int eventId) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/sports/$eventId/',
+      );
+      return SportEvent.fromJson(response.data ?? const {});
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

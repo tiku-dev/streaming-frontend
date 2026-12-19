@@ -2,6 +2,7 @@ import '../../core/config/app_config.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/channel.dart';
 import '../../domain/models/paginated_channels.dart';
+import '../../domain/models/sport_event.dart';
 import '../services/channel_api_service.dart';
 
 /// Repository exposing live channel data and broken-stream reporting.
@@ -48,4 +49,25 @@ class ChannelRepository {
       details: details,
     );
   }
+
+  Future<List<String>> getSportsFilters() => _apiService.fetchSportsFilters();
+
+  Future<PaginatedSportEvents> getSportEvents({
+    int page = 1,
+    int pageSize = AppConfig.defaultPageSize,
+    String? sport,
+    String? status,
+    String? search,
+  }) {
+    return _apiService.fetchSportEvents(
+      page: page,
+      pageSize: pageSize,
+      sport: sport,
+      status: status,
+      search: search,
+    );
+  }
+
+  Future<SportEvent> getSportEventDetail(int eventId) =>
+      _apiService.fetchSportEventDetail(eventId);
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../favorites/views/favorites_view.dart';
 import '../../home/views/home_view.dart';
 import '../../search/views/search_view.dart';
+import '../../sports/views/sports_view.dart';
 
 /// Top-level bottom navigation shell preserving tab state across views.
 class AppShell extends StatefulWidget {
@@ -28,6 +29,7 @@ class _AppShellState extends State<AppShell> {
         index: _selectedIndex,
         children: [
           const HomeView(),
+          const SportsView(),
           const SearchView(),
           FavoritesView(onBrowseRequested: _goToBrowse),
         ],
@@ -44,6 +46,11 @@ class _AppShellState extends State<AppShell> {
             icon: Icon(Icons.live_tv_outlined),
             selectedIcon: Icon(Icons.live_tv_rounded),
             label: 'Browse',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.sports_soccer_outlined),
+            selectedIcon: Icon(Icons.sports_soccer_rounded),
+            label: 'Sports',
           ),
           NavigationDestination(
             icon: Icon(Icons.search_outlined),
